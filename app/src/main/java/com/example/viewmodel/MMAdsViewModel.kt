@@ -18,6 +18,13 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
     private val _loggedInUser = MutableStateFlow<UserEntity?>(null)
     val loggedInUser: StateFlow<UserEntity?> = _loggedInUser.asStateFlow()
 
+    private val _isDarkTheme = MutableStateFlow(true)
+    val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
+
+    fun toggleTheme() {
+        _isDarkTheme.value = !_isDarkTheme.value
+    }
+
     private val _verificationEmail = MutableStateFlow<String?>(null)
     private val _verificationOtp = MutableStateFlow<String?>(null)
     val verificationOtp: StateFlow<String?> = _verificationOtp.asStateFlow()

@@ -56,19 +56,22 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // Theme Custom Dark & Gold Palette
-val DarkBg = Color(0xFF0F0F11)
-val DarkCard = Color(0xFF1B1B1F)
-val GoldPrimary = Color(0xFFFFD700)
-val GoldAccent = Color(0xFFDFB000)
-val GoldLight = Color(0xFFFFF4B8)
-val TextLight = Color(0xFFE2E2E6)
-val TextMuted = Color(0xFF9E9EAF)
-val BorderColor = Color(0xFF2E2E35)
+val LocalThemeIsDark = compositionLocalOf { true }
+
+val DarkBg: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFF0F0F11) else Color(0xFFF3F4F6)
+val DarkCard: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFF1B1B1F) else Color(0xFFFFFFFF)
+val GoldPrimary: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFFFFD700) else Color(0xFFC09000)
+val GoldAccent: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFFDFB000) else Color(0xFF9E7800)
+val GoldLight: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFFFFF4B8) else Color(0xFFFFF8D6)
+val TextLight: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFFE2E2E6) else Color(0xFF15151A)
+val TextMuted: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFF9E9EAF) else Color(0xFF5A5A66)
+val BorderColor: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFF2E2E35) else Color(0xFFE2E2E7)
 
 @Composable
 fun MMAdsWatchApp(viewModel: MMAdsViewModel) {
     val loggedInUser by viewModel.loggedInUser.collectAsStateWithLifecycle()
     val otpNotification by viewModel.otpEmailMessage.collectAsStateWithLifecycle()
+    val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
 
     var showSplash by remember { mutableStateOf(true) }
 
@@ -77,70 +80,72 @@ fun MMAdsWatchApp(viewModel: MMAdsViewModel) {
         showSplash = false
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkBg)
-    ) {
-        when {
-            showSplash -> {
-                MMSplashScreen()
-            }
-            loggedInUser == null -> {
-                MMAuthScreen(viewModel = viewModel)
-            }
-            loggedInUser?.activePlanId == -99 -> {
-                MMAdminDashboard(viewModel = viewModel)
-            }
-            else -> {
-                MMUserDashboard(viewModel = viewModel, user = loggedInUser!!)
-            }
-        }
-
-        // --- Simulated Email Pin Notification Popup ---
-        AnimatedVisibility(
-            visible = otpNotification != null,
-            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter)
+    CompositionLocalProvider(LocalThemeIsDark provides isDarkTheme) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DarkBg)
         ) {
-            otpNotification?.let { msg ->
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 40.dp)
-                        .fillMaxWidth()
-                        .shadow(16.dp, RoundedCornerShape(16.dp)),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                    border = BorderStroke(1.5.dp, GoldPrimary)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "🔔 Secure Verification Dispatch",
-                                color = GoldPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                            IconButton(
-                                onClick = { viewModel.dismissOtpNotification() },
-                                modifier = Modifier.size(24.dp)
+            when {
+                showSplash -> {
+                    MMSplashScreen()
+                }
+                loggedInUser == null -> {
+                    MMAuthScreen(viewModel = viewModel)
+                }
+                loggedInUser?.activePlanId == -99 -> {
+                    MMAdminDashboard(viewModel = viewModel)
+                }
+                else -> {
+                    MMUserDashboard(viewModel = viewModel, user = loggedInUser!!)
+                }
+            }
+
+            // --- Simulated Email Pin Notification Popup ---
+            AnimatedVisibility(
+                visible = otpNotification != null,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                otpNotification?.let { msg ->
+                    Card(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 40.dp)
+                            .fillMaxWidth()
+                            .shadow(16.dp, RoundedCornerShape(16.dp)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+                        border = BorderStroke(1.5.dp, GoldPrimary)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Close, "Dismiss", tint = Color.White)
+                                Text(
+                                    text = "🔔 Secure Verification Dispatch",
+                                    color = GoldPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                                IconButton(
+                                    onClick = { viewModel.dismissOtpNotification() },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, "Dismiss", tint = Color.White)
+                                }
                             }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SelectionContainer {
-                            Text(
-                                text = msg,
-                                color = Color.White,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SelectionContainer {
+                                Text(
+                                    text = msg,
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
@@ -254,6 +259,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
     // OTP form states
     var otpCode by remember { mutableStateOf("") }
 
+    val isDarkTheme = LocalThemeIsDark.current
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -262,6 +269,21 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
             .imePadding(),
         contentAlignment = Alignment.Center
     ) {
+        // Floating Theme Switcher top right
+        IconButton(
+            onClick = { viewModel.toggleTheme() },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+        ) {
+            Icon(
+                imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                contentDescription = "Toggle Theme",
+                tint = GoldPrimary,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -269,24 +291,29 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(30.dp))
-            // Branding Logo Top
+            // Branding Logo Top - Official Premium MM Ads Logo
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Box(
+                Card(
                     modifier = Modifier
-                        .size(45.dp)
-                        .border(2.dp, GoldPrimary, CircleShape)
-                        .background(Color.Black, CircleShape),
-                    contentAlignment = Alignment.Center
+                        .size(54.dp)
+                        .shadow(6.dp, RoundedCornerShape(12.dp)),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.2.dp, GoldPrimary)
                 ) {
-                    Text("MM", color = GoldPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Image(
+                        painter = painterResource(id = R.drawable.mm_ads_logo),
+                        contentDescription = "MM Ads Logo",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = "Official MM Ads",
-                    color = Color.White,
+                    color = TextLight,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 1.sp
@@ -367,8 +394,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                             leadingIcon = { Icon(Icons.Default.Lock, "OTP", tint = GoldAccent) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
+                                focusedTextColor = TextLight,
+                                unfocusedTextColor = TextLight,
                                 focusedBorderColor = GoldPrimary,
                                 unfocusedBorderColor = BorderColor,
                                 focusedLabelColor = GoldPrimary
@@ -408,7 +435,7 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
                             text = "Secure Sign In",
-                            color = Color.White,
+                            color = TextLight,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -421,8 +448,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                             leadingIcon = { Icon(Icons.Default.Email, "Email", tint = GoldAccent) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
+                                focusedTextColor = TextLight,
+                                unfocusedTextColor = TextLight,
                                 focusedBorderColor = GoldPrimary,
                                 unfocusedBorderColor = BorderColor,
                                 focusedLabelColor = GoldPrimary
@@ -443,8 +470,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                             visualTransformation = if (visibilityState.value) VisualTransformation.None else PasswordTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
+                                focusedTextColor = TextLight,
+                                unfocusedTextColor = TextLight,
                                 focusedBorderColor = GoldPrimary,
                                 unfocusedBorderColor = BorderColor,
                                 focusedLabelColor = GoldPrimary
@@ -506,7 +533,7 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
                             text = "Create Account",
-                            color = Color.White,
+                            color = TextLight,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -518,8 +545,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                             label = { Text("User Name") },
                             leadingIcon = { Icon(Icons.Default.Person, "Name", tint = GoldAccent) },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
+                                focusedTextColor = TextLight,
+                                unfocusedTextColor = TextLight,
                                 focusedBorderColor = GoldPrimary,
                                 unfocusedBorderColor = BorderColor,
                                 focusedLabelColor = GoldPrimary
@@ -538,8 +565,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                             leadingIcon = { Icon(Icons.Default.Phone, "Phone", tint = GoldAccent) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
+                                focusedTextColor = TextLight,
+                                unfocusedTextColor = TextLight,
                                 focusedBorderColor = GoldPrimary,
                                 unfocusedBorderColor = BorderColor,
                                 focusedLabelColor = GoldPrimary
@@ -558,8 +585,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                             leadingIcon = { Icon(Icons.Default.Email, "Email", tint = GoldAccent) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
+                                focusedTextColor = TextLight,
+                                unfocusedTextColor = TextLight,
                                 focusedBorderColor = GoldPrimary,
                                 unfocusedBorderColor = BorderColor,
                                 focusedLabelColor = GoldPrimary
@@ -578,8 +605,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                             leadingIcon = { Icon(Icons.Default.Password, "Password", tint = GoldAccent) },
                             visualTransformation = KeyboardTransformation(),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
+                                focusedTextColor = TextLight,
+                                unfocusedTextColor = TextLight,
                                 focusedBorderColor = GoldPrimary,
                                 unfocusedBorderColor = BorderColor,
                                 focusedLabelColor = GoldPrimary
@@ -598,8 +625,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                             leadingIcon = { Icon(Icons.Default.Password, "Confirm", tint = GoldAccent) },
                             visualTransformation = KeyboardTransformation(),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
+                                focusedTextColor = TextLight,
+                                unfocusedTextColor = TextLight,
                                 focusedBorderColor = GoldPrimary,
                                 unfocusedBorderColor = BorderColor,
                                 focusedLabelColor = GoldPrimary
@@ -791,7 +818,7 @@ fun MMUserDashboard(viewModel: MMAdsViewModel, user: UserEntity) {
                         Column {
                             Text(
                                 text = "Hello, ${user.userName}",
-                                color = Color.White,
+                                color = TextLight,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -805,6 +832,13 @@ fun MMUserDashboard(viewModel: MMAdsViewModel, user: UserEntity) {
 
                     // Bell Badge & Logout Button row
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { viewModel.toggleTheme() }) {
+                            Icon(
+                                imageVector = if (LocalThemeIsDark.current) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = "Toggle Theme",
+                                tint = GoldAccent
+                            )
+                        }
                         IconButton(onClick = {
                             // Show standard notification details
                             val alertMsg = "System operational! Deposits processed within minutes."
@@ -1618,11 +1652,13 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
             }
 
             // Spinning Rotating Canvas
+            val canvasGoldAccent = GoldAccent
+            val canvasGoldPrimary = GoldPrimary
             Canvas(
                 modifier = Modifier
                     .size(244.dp)
                     .rotate(animatedRotation)
-                    .border(5.dp, GoldAccent, CircleShape)
+                    .border(5.dp, canvasGoldAccent, CircleShape)
                     .shadow(12.dp, CircleShape)
             ) {
                 val outerRadius = size.width / 2
@@ -1650,7 +1686,7 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
                     // Draw inner lines
                     val radians = Math.toRadians(angle.toDouble())
                     drawLine(
-                        color = GoldAccent.copy(alpha = 0.4f),
+                        color = canvasGoldAccent.copy(alpha = 0.4f),
                         start = center,
                         end = Offset(
                             (center.x + outerRadius * cos(radians)).toFloat(),
@@ -1675,7 +1711,7 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
 
                 // Inner circle core button
                 drawCircle(
-                    color = GoldPrimary,
+                    color = canvasGoldPrimary,
                     radius = 30f,
                     center = center
                 )
@@ -2138,22 +2174,35 @@ fun MMAdminDashboard(viewModel: MMAdsViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(Icons.Default.SupervisorAccount, "Admin", tint = GoldPrimary, modifier = Modifier.size(28.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             "MM Ads Core Admin Suite",
-                            color = Color.White,
+                            color = TextLight,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black
                         )
                     }
-                    Button(
-                        onClick = { viewModel.logout() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Red),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text("Logout", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { viewModel.toggleTheme() }) {
+                            Icon(
+                                imageVector = if (LocalThemeIsDark.current) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = "Toggle Theme",
+                                tint = GoldPrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Button(
+                            onClick = { viewModel.logout() },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.Red),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text("Logout", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
