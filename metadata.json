@@ -1,0 +1,6 @@
+{
+  "name": "MM Ads Watch",
+  "description": "Redesigned earn app with gamified spin wheel, secure payment uploads, in-app customer support chat, and a full-featured admin dashboard panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
