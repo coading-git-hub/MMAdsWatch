@@ -15,7 +15,14 @@ data class UserEntity(
     val balance: Double = 0.0,
     val activePlanId: Int = 0, // 0 = None / Subscription Required
     val isBanned: Boolean = false,
-    val isTaskRestricted: Boolean = false // Targeted "Task-Only" restriction
+    val isTaskRestricted: Boolean = false, // Targeted "Task-Only" restriction
+    val referredBy: String = "Direct",
+    val easypaisaCardNo: String = "",
+    val easypaisaCardName: String = "",
+    val jazzcashCardNo: String = "",
+    val jazzcashCardName: String = "",
+    val sadapayCardNo: String = "",
+    val sadapayCardName: String = ""
 )
 
 @Entity(tableName = "plans")
@@ -79,5 +86,11 @@ data class GlobalConfigEntity(
     val tillId: String = "982477980",
     val tillIdName: String = "MM MOBILE",
     val whatsAppChannelUrl: String = "https://whatsapp.com/channel/0029VbCCdzhHQbSCFaqU1c1Q",
-    val youtubeAdUrl: String = "https://www.youtube.com/embed/dQw4w9WgXcQ"
+    val youtubeAdUrl: String = "https://www.youtube.com/embed/dQw4w9WgXcQ",
+    val communityLink: String = "https://t.me/mmads_community",
+    val channelLink: String = "https://whatsapp.com/channel/0029VbCCdzhHQbSCFaqU1c1Q",
+    val adminWhatsAppNumber: String = "03030009451",
+    val customerSupportNumber: String = "03030009451",
+    val apkFileUrl: String = "https://example.com/mmads.apk",
+    val announcementText: String = "🔥 Welcome to MM Ads! Double Earnings Bonus now active for Elite Tiers. Premium lifetime cashouts. 🔥"
 )

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.MMAdsWatchApp
 import com.example.ui.theme.MyApplicationTheme
 import com.example.viewmodel.MMAdsViewModel
@@ -20,10 +22,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MyApplicationTheme {
+            val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
+            MyApplicationTheme(darkTheme = isDarkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFF0F0F11) 
+                    color = if (isDarkTheme) Color(0xFF0C0C0E) else Color(0xFFFAF9F6)
                 ) {
                     MMAdsWatchApp(viewModel = viewModel)
                 }

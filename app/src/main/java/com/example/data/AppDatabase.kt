@@ -105,7 +105,7 @@ interface AppDao {
         MessageEntity::class,
         GlobalConfigEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -122,6 +122,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "mm_ads_watch_database"
                 )
+                    .fallbackToDestructiveMigration()
                     .addCallback(DatabaseSeederCallback())
                     .build()
                 INSTANCE = instance
@@ -139,12 +140,17 @@ abstract class AppDatabase : RoomDatabase() {
                         // 1. Seed Global Configuration
                         dao.insertGlobalConfig(GlobalConfigEntity())
 
-                        // 2. Seed Default Plans
-                        dao.insertPlan(PlanEntity(id = 1, name = "Starter Star", price = 1000.0, dailyEarning = 60.0, videoAdCount = 1))
-                        dao.insertPlan(PlanEntity(id = 2, name = "Silver Star", price = 3000.0, dailyEarning = 180.0, videoAdCount = 2))
-                        dao.insertPlan(PlanEntity(id = 3, name = "Gold Elite", price = 10000.0, dailyEarning = 620.0, videoAdCount = 3))
-                        dao.insertPlan(PlanEntity(id = 4, name = "Royal Diamond", price = 30000.0, dailyEarning = 2000.0, videoAdCount = 4))
-                        dao.insertPlan(PlanEntity(id = 5, name = "Imperial Crown", price = 100000.0, dailyEarning = 7500.0, videoAdCount = 5))
+                        // 2. Seed Default Plans (Exactly 10 tiers with sequential video counts 1 to 10)
+                        dao.insertPlan(PlanEntity(id = 1, name = "Starter Star (Tier 1)", price = 1000.0, dailyEarning = 60.0, videoAdCount = 1))
+                        dao.insertPlan(PlanEntity(id = 2, name = "Silver Star (Tier 2)", price = 3000.0, dailyEarning = 180.0, videoAdCount = 2))
+                        dao.insertPlan(PlanEntity(id = 3, name = "Gold Elite (Tier 3)", price = 5000.0, dailyEarning = 310.0, videoAdCount = 3))
+                        dao.insertPlan(PlanEntity(id = 4, name = "Diamond King (Tier 4)", price = 10000.0, dailyEarning = 650.0, videoAdCount = 4))
+                        dao.insertPlan(PlanEntity(id = 5, name = "Royal Diamond (Tier 5)", price = 15000.0, dailyEarning = 1050.0, videoAdCount = 5))
+                        dao.insertPlan(PlanEntity(id = 6, name = "Imperial Crown (Tier 6)", price = 25000.0, dailyEarning = 1850.0, videoAdCount = 6))
+                        dao.insertPlan(PlanEntity(id = 7, name = "Apex Overlord (Tier 7)", price = 40000.0, dailyEarning = 3100.0, videoAdCount = 7))
+                        dao.insertPlan(PlanEntity(id = 8, name = "Zenith Master (Tier 8)", price = 60000.0, dailyEarning = 4800.0, videoAdCount = 8))
+                        dao.insertPlan(PlanEntity(id = 9, name = "Cosmic Elder (Tier 9)", price = 100000.0, dailyEarning = 8500.0, videoAdCount = 9))
+                        dao.insertPlan(PlanEntity(id = 10, name = "Supreme Deity (Tier 10)", price = 200000.0, dailyEarning = 18000.0, videoAdCount = 10))
 
                         // 3. Seed Default Admin User & Demo Users
                         dao.insertUser(

@@ -1,14 +1,29 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import org.json.JSONArray
 import kotlin.random.Random
+
+data class SpinSegment(
+    val index: Int,
+    val value: Int,
+    val label: String,
+    val probabilityWeight: Int
+)
 
 class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getDatabase(application)
@@ -26,6 +41,8 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val _verificationEmail = MutableStateFlow<String?>(null)
+    val verificationEmail: StateFlow<String?> = _verificationEmail.asStateFlow()
+
     private val _verificationOtp = MutableStateFlow<String?>(null)
     val verificationOtp: StateFlow<String?> = _verificationOtp.asStateFlow()
 
@@ -136,7 +153,82 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Lucky Spin Wheel System Parameters & Logic ---
-    val spinSegments = listOf(0, 50, 0, 75, 0, 100, 0, 125, 0, 150, 0, 175, 0, 200)
+    private val sharedPrefs = application.getSharedPreferences("lucky_spin_preferences", android.content.Context.MODE_PRIVATE)
+
+    private fun loadSegments(): List<SpinSegment> {
+        val jsonStr = sharedPrefs.getString("spin_segments_json", null)
+        if (jsonStr != null) {
+            try {
+                val list = mutableListOf<SpinSegment>()
+                val array = JSONArray(jsonStr)
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    list.add(
+                        SpinSegment(
+                            index = obj.getInt("index"),
+                            value = obj.getInt("value"),
+                            label = obj.getString("label"),
+                            probabilityWeight = obj.getInt("probabilityWeight")
+                        )
+                    )
+                }
+                return list
+            } catch (e: Exception) {
+                Log.e("LuckySpin", "Error parsing segments", e)
+            }
+        }
+        // Fallback default segments (14 slices with balanced, premium gaming feel)
+        return listOf(
+            SpinSegment(0, 0, "Try Again", 50),
+            SpinSegment(1, 50, "Rs. 50", 15),
+            SpinSegment(2, 0, "Hard Luck", 50),
+            SpinSegment(3, 75, "Rs. 75", 10),
+            SpinSegment(4, 0, "Sada 0", 50),
+            SpinSegment(5, 100, "Rs. 100", 8),
+            SpinSegment(6, 0, "Try Again", 50),
+            SpinSegment(7, 125, "Rs. 125", 6),
+            SpinSegment(8, 0, "Hard Luck", 50),
+            SpinSegment(9, 150, "Rs. 150", 4),
+            SpinSegment(10, 0, "Sada 0", 50),
+            SpinSegment(11, 175, "Rs. 175", 2),
+            SpinSegment(12, 0, "Try Again", 50),
+            SpinSegment(13, 200, "Rs. 200", 1)
+        )
+    }
+
+    private fun saveSegments(list: List<SpinSegment>) {
+        try {
+            val array = JSONArray()
+            for (seg in list) {
+                val obj = JSONObject().apply {
+                    put("index", seg.index)
+                    put("value", seg.value)
+                    put("label", seg.label)
+                    put("probabilityWeight", seg.probabilityWeight)
+                }
+                array.put(obj)
+            }
+            sharedPrefs.edit().putString("spin_segments_json", array.toString()).apply()
+        } catch (e: Exception) {
+            Log.e("LuckySpin", "Error saving segments", e)
+        }
+    }
+
+    private val _spinSegmentsState = MutableStateFlow<List<SpinSegment>>(loadSegments())
+    val spinSegmentsState: StateFlow<List<SpinSegment>> = _spinSegmentsState.asStateFlow()
+
+    // Backward compatibility property for direct mapping
+    val spinSegments: List<Int> get() = _spinSegmentsState.value.map { it.value }
+
+    fun adminUpdateSpinSegment(index: Int, value: Int, label: String, probabilityWeight: Int) {
+        val current = _spinSegmentsState.value.toMutableList()
+        if (index in current.indices) {
+            current[index] = SpinSegment(index, value, label, probabilityWeight)
+            _spinSegmentsState.value = current
+            saveSegments(current)
+        }
+    }
+
     private var systemTotalSpins = 0
 
     private val _isSpinning = MutableStateFlow(false)
@@ -194,28 +286,41 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
 
             systemTotalSpins++
 
-            // Algorithmic Profit Control: strictly 1 win per 10 spin requests across the system.
-            // Under this layout, if it's the 3rd, 13th, 23rd, etc. spin, they win a reward. Otherwise, they get 0.
-            val selectedSegmentIndex = if (systemTotalSpins % 10 == 3) {
-                // Determine a winning segment index (odd indices: 1, 3, 5, 7, 9, 11, 13 correspond to values 50, 75, 100, 125, 150, 175, 200)
-                val winIndices = listOf(1, 3, 5, 7, 9, 11, 13)
-                winIndices.random()
+            val segments = _spinSegmentsState.value
+            val totalWeight = segments.sumOf { it.probabilityWeight }
+            
+            val selectedSegment = if (totalWeight > 0) {
+                val randomValue = Random.nextInt(totalWeight)
+                var sum = 0
+                var chosen = segments.first()
+                for (seg in segments) {
+                    sum += seg.probabilityWeight
+                    if (randomValue < sum) {
+                        chosen = seg
+                        break
+                    }
+                }
+                chosen
             } else {
-                // Zero segment index (even indices: 0, 2, 4, 6, 8, 10, 12 correspond to value 0)
-                val zeroIndices = listOf(0, 2, 4, 6, 8, 10, 12)
-                zeroIndices.random()
+                segments.random()
             }
 
-            val wonAmount = spinSegments[selectedSegmentIndex]
+            val selectedSegmentIndex = selectedSegment.index
+            val wonAmount = selectedSegment.value
 
-            // Calculate precise degree offset. Each segment covers 360 / 14 = 25.71 degrees.
-            val segmentAngle = 360f / spinSegments.size
-            // Angle to point nicely at the segment
-            val targetDegrees = 3600f - (selectedSegmentIndex * segmentAngle) - (segmentAngle / 2f)
+            // Precise rotation alignment calculation (relative to 12 o'clock / 270 degrees top arrow pointer)
+            val segmentAngle = 360f / segments.size
+            val segmentCenterAngle = (selectedSegmentIndex * segmentAngle) + (segmentAngle / 2f)
+            val finalTargetAngle = (270f - segmentCenterAngle + 360f) % 360f
+
+            // Add dynamic multi-revolutions on subsequent spins so that we have continuous rotating transitions
+            val previousDegrees = _spinResultDegrees.value
+            val currentBase = (previousDegrees / 360f).toInt() * 360f
+            val targetDegrees = currentBase + 2880f + finalTargetAngle
 
             _spinResultDegrees.value = targetDegrees
 
-            // Simulate spinning delay
+            // Simulate spinning delay matching the interpolation animation
             delay(3200)
 
             _isSpinning.value = false
@@ -227,7 +332,7 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
                 _loggedInUser.value = finalUser
                 _spinRewardMessage.value = "Lucky Win! You won Rs. $wonAmount! 🎉"
             } else {
-                _spinRewardMessage.value = "Settle on Rs. 0 segment. Try your luck again!"
+                _spinRewardMessage.value = "Hard Luck! Landed on '${selectedSegment.label}'. Try again!"
             }
 
             // Fire callback
@@ -274,6 +379,99 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
         _videoAdStatus.value = null
     }
 
+    private fun sendOtpEmail(email: String, name: String, pin: String) {
+        val apiKey = try {
+            BuildConfig.BREVO_API_KEY
+        } catch (e: Exception) {
+            ""
+        }
+
+        // Always print to Logcat so that during local testing, the developer can register
+        Log.d("MMSecurity", "--------------------------------------")
+        Log.d("MMSecurity", "OTP DISPATCH LOG FOR: $email")
+        Log.d("MMSecurity", "RECIPIENT NAME: $name")
+        Log.d("MMSecurity", "OTP SECURITY PIN: $pin")
+        Log.d("MMSecurity", "--------------------------------------")
+
+        if (apiKey.isEmpty() || apiKey == "YOUR_BREVO_API_KEY" || apiKey == "BREVO_API_KEY") {
+            Log.w("MMSecurity", "Brevo API Key is not configured in the AI Studio Secrets panel. Running in local simulation mode.")
+            viewModelScope.launch(Dispatchers.Main) {
+                _authSuccess.value = "Activation code generated safely. [Developer Mode] Please check Logcat logs of the IDE to capture the 6-Digit PIN."
+            }
+            return
+        }
+
+        // Fire real Brevo transactional email in background (best effort)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val client = OkHttpClient()
+                val jsonBody = JSONObject().apply {
+                    put("sender", JSONObject().apply {
+                        put("name", "MM Ads Watch Security")
+                        put("email", "security@mmadswatch.com")
+                    })
+                    put("to", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("email", email)
+                            put("name", name)
+                        })
+                    })
+                    put("subject", "MM Ads Watch - OTP Verification Code")
+                    put("htmlContent", """
+                        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 25px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #0c0f16; color: #f8fafc; text-align: left;">
+                            <div style="text-align: center; margin-bottom: 24px;">
+                                <h2 style="color: #ffd700; margin: 0; font-size: 24px;">Official MM Ads Watch</h2>
+                                <p style="color: #94a3b8; font-size: 13px; margin: 4px 0 0 0;">Secure Authorization Services</p>
+                            </div>
+                            <hr style="border: 0; height: 1px; background: #334155; margin-bottom: 24px;" />
+                            <p style="font-size: 15px; line-height: 1.5; color: #e2e8f0;">Hello <strong>$name</strong>,</p>
+                            <p style="font-size: 15px; line-height: 1.5; color: #e2e8f0;">Welcome to the MM Ads Watch earning community. To secure your account and verify your email, please use the following 6-digit access OTP pin:</p>
+                            <div style="text-align: center; margin: 32px 0;">
+                                <span style="display: inline-block; background-color: #1e293b; color: #ffd700; font-size: 32px; font-weight: bold; letter-spacing: 5px; padding: 12px 36px; border: 1.5px solid #ffd700; border-radius: 8px; font-family: monospace;">$pin</span>
+                            </div>
+                            <p style="font-size: 13px; color: #94a3b8; line-height: 1.5;">This code will authorize your dashboard session immediately. Never share your OTP with anyone, including our support agents.</p>
+                            <hr style="border: 0; height: 1px; background: #334155; margin-top: 24px; margin-bottom: 16px;" />
+                            <div style="text-align: center; font-size: 11px; color: #64748b;">
+                                <p style="margin: 0;">© 2026 MM Ads Watch. All rights reserved.</p>
+                                <p style="margin: 4px 0 0 0;">This is an automated security message. Please do not reply directly to this mail.</p>
+                            </div>
+                        </div>
+                    """.trimIndent())
+                }
+
+                val mediaType = "application/json; charset=utf-8".toMediaType()
+                val requestBody = jsonBody.toString().toRequestBody(mediaType)
+                val request = Request.Builder()
+                    .url("https://api.brevo.com/v3/smtp/email")
+                    .addHeader("api-key", apiKey)
+                    .addHeader("Content-Type", "application/json")
+                    .addHeader("Accept", "application/json")
+                    .post(requestBody)
+                    .build()
+
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        Log.d("MMSecurity", "Real email successfully sent to $email via Brevo!")
+                        viewModelScope.launch(Dispatchers.Main) {
+                            _authSuccess.value = "Dispatch success! OTP security PIN has been emailed to: $email."
+                        }
+                    } else {
+                        val errorLog = response.body?.string() ?: ""
+                        Log.e("MMSecurity", "Failed to send email via Brevo. Code: ${response.code}, Msg: $errorLog")
+                        viewModelScope.launch(Dispatchers.Main) {
+                            _authSuccess.value = "Secure verification code formulated. [Demo Mode] Real email dispatch failed. Check Logcat logs for the OTP pin."
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("MMSecurity", "Exception occurred while sending real email to $email: ${e.message}", e)
+                viewModelScope.launch(Dispatchers.Main) {
+                    _authSuccess.value = "Secure verification code formulated. [Demo Mode] Dispatch exception occurred. Check Logcat logs for the OTP pin."
+                }
+            }
+        }
+    }
+
     // --- Authentication Core Actions ---
     fun registerUser(
         name: String,
@@ -281,7 +479,8 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
         email: String,
         pass: String,
         confirm: String,
-        termsChecked: Boolean
+        termsChecked: Boolean,
+        referredBy: String = "Direct"
     ) {
         _authError.value = null
         _authSuccess.value = null
@@ -319,25 +518,14 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
                 isVerified = false,
                 verificationCode = pin,
                 balance = 0.0,
-                activePlanId = 0
+                activePlanId = 0,
+                referredBy = if (referredBy.trim().isEmpty()) "Direct" else referredBy.trim()
             )
 
             dao.insertUser(newUser)
             _verificationEmail.value = email
             _verificationOtp.value = pin
-            _otpEmailMessage.value = """
-                ✉️ NEW MAIL RETRIEVED
-                FROM: MMAdsWatch Verification Hub <verify@mmadswatch.com>
-                TO: $email
-                
-                Hello $name,
-                Welcome to MM Ads Watch Official earning community. Your security pin code is:
-                
-                👉   $pin   👈
-                
-                Enter this 6-digit code in the app config to authorize your dashboard session immediately.
-                MMAdsWatch Security Team
-            """.trimIndent()
+            sendOtpEmail(email, name, pin)
         }
     }
 
@@ -409,30 +597,24 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            if (!user.isVerified) {
-                // Send them to OTP screen again
-                val pin = (100000..999999).random().toString()
-                val updatedVerificationUser = user.copy(verificationCode = pin)
-                dao.updateUser(updatedVerificationUser)
+            // Always require secure email-based OTP verification via Brevo upon logging in
+            val pin = (100000..999999).random().toString()
+            val updatedVerificationUser = user.copy(verificationCode = pin, isVerified = false)
+            dao.updateUser(updatedVerificationUser)
 
-                _verificationEmail.value = email
-                _verificationOtp.value = pin
-                _otpEmailMessage.value = """
-                    ✉️ PIN CODE FORWARDED
-                    FROM: MMAdsWatch Verification Hub
-                    TO: $email
-                    
-                    Here is your backup 6-digit access OTP pin:
-                    
-                    👉   $pin   👈
-                    
-                    MMAdsWatch Security Hub
-                """.trimIndent()
-                return@launch
-            }
-
-            _loggedInUser.value = user
+            _verificationEmail.value = email
+            _verificationOtp.value = pin
+            _otpEmailMessage.value = null
+            sendOtpEmail(email, user.userName, pin)
         }
+    }
+
+    fun cancelVerification() {
+        _verificationEmail.value = null
+        _verificationOtp.value = null
+        _otpEmailMessage.value = null
+        _authError.value = null
+        _authSuccess.value = null
     }
 
     fun logout() {
@@ -658,6 +840,48 @@ class MMAdsViewModel(application: Application) : AndroidViewModel(application) {
     fun adminDeletePlan(id: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             dao.deletePlanById(id)
+        }
+    }
+
+    fun buyPlan(planId: Int, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val user = _loggedInUser.value
+            if (user == null) {
+                viewModelScope.launch(Dispatchers.Main) { onError("User not logged in.") }
+                return@launch
+            }
+            val plan = dao.getPlanById(planId)
+            if (plan == null) {
+                viewModelScope.launch(Dispatchers.Main) { onError("Selected plan does not exist.") }
+                return@launch
+            }
+            if (user.balance < plan.price) {
+                val shortAmount = plan.price - user.balance
+                viewModelScope.launch(Dispatchers.Main) {
+                    onError("Your current balance is insufficient to buy this plan. Please deposit Rs. ${shortAmount.toInt()} PKR first.")
+                }
+                return@launch
+            }
+            // Update balance and active plan
+            val updatedUser = user.copy(
+                balance = user.balance - plan.price,
+                activePlanId = plan.id
+            )
+            dao.updateUser(updatedUser)
+            _loggedInUser.value = updatedUser
+            
+            // Add a notification/message confirming the purchase
+            val confirmationMsg = MessageEntity(
+                userEmail = user.email,
+                sender = "ADMIN",
+                text = "Congratulations! Your active plan has been upgraded to '${plan.name}' successfully. Enjoy earning from everyday video tasks!",
+                timestamp = System.currentTimeMillis()
+            )
+            dao.insertMessage(confirmationMsg)
+
+            viewModelScope.launch(Dispatchers.Main) {
+                onSuccess()
+            }
         }
     }
 }
