@@ -105,7 +105,7 @@ interface AppDao {
         MessageEntity::class,
         GlobalConfigEntity::class
     ],
-    version = 2,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -163,108 +163,6 @@ abstract class AppDatabase : RoomDatabase() {
                                 isVerified = true,
                                 balance = 150000.0,
                                 activePlanId = -99 // Signals master admin
-                            )
-                        )
-
-                        dao.insertUser(
-                            UserEntity(
-                                email = "user@example.com",
-                                userName = "Ahmed Raza",
-                                contactNumber = "03001234567",
-                                password = "user123",
-                                profilePicture = "user1",
-                                isVerified = true,
-                                balance = 1250.0,
-                                activePlanId = 2 // Silver Star
-                            )
-                        )
-
-                        dao.insertUser(
-                            UserEntity(
-                                email = "restricted@example.com",
-                                userName = "Banned Sajid",
-                                contactNumber = "03009998877",
-                                password = "user123",
-                                profilePicture = "user2",
-                                isVerified = true,
-                                balance = 350.0,
-                                activePlanId = 1, // Starter Star
-                                isTaskRestricted = true // Task module locked! Shows referral notice.
-                            )
-                        )
-
-                        // 4. Seed Mock Interactions & Ledger History to make the dashboard look populated
-                        dao.insertDeposit(
-                            DepositEntity(
-                                userEmail = "user@example.com",
-                                amount = 3000.0,
-                                paymentGateway = "JazzCash",
-                                transactionId = "81273948510",
-                                photoVoucherUrl = "placeholder_voucher",
-                                status = "APPROVED",
-                                timestamp = System.currentTimeMillis() - 86450000
-                            )
-                        )
-
-                        dao.insertDeposit(
-                            DepositEntity(
-                                userEmail = "user@example.com",
-                                amount = 1000.0,
-                                paymentGateway = "EasyPaisa",
-                                transactionId = "29481057410",
-                                photoVoucherUrl = "placeholder_voucher",
-                                status = "PENDING",
-                                timestamp = System.currentTimeMillis() - 100000
-                            )
-                        )
-
-                        dao.insertWithdrawal(
-                            WithdrawalEntity(
-                                userEmail = "user@example.com",
-                                amount = 500.0,
-                                paymentGateway = "EasyPaisa",
-                                accountNumber = "03001234567",
-                                fullName = "Ahmed Raza",
-                                status = "APPROVED",
-                                timestamp = System.currentTimeMillis() - 500000
-                            )
-                        )
-
-                        dao.insertWithdrawal(
-                            WithdrawalEntity(
-                                userEmail = "restricted@example.com",
-                                amount = 150.0,
-                                paymentGateway = "JazzCash",
-                                accountNumber = "03009998877",
-                                fullName = "Banned Sajid",
-                                status = "PENDING",
-                                timestamp = System.currentTimeMillis() - 50000
-                            )
-                        )
-
-                        // 5. Seed Support Logs
-                        dao.insertMessage(
-                            MessageEntity(
-                                userEmail = "user@example.com",
-                                sender = "USER",
-                                text = "Hello! I sent 3000 PKR via JazzCash, please approve my deposit.",
-                                timestamp = System.currentTimeMillis() - 86500000
-                            )
-                        )
-                        dao.insertMessage(
-                            MessageEntity(
-                                userEmail = "user@example.com",
-                                sender = "ADMIN",
-                                text = "Hello Ahmed! Deposit has been verified and Silver Star plan activated. Happy Earning!",
-                                timestamp = System.currentTimeMillis() - 86450000
-                            )
-                        )
-                        dao.insertMessage(
-                            MessageEntity(
-                                userEmail = "user@example.com",
-                                sender = "USER",
-                                text = "Thank you admin! You are super fast.",
-                                timestamp = System.currentTimeMillis() - 86400000
                             )
                         )
                     }

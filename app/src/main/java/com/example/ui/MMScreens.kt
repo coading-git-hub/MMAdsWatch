@@ -3,6 +3,8 @@ package com.example.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.res.painterResource
 import com.example.R
 import androidx.compose.animation.*
@@ -165,35 +167,32 @@ val LocalThemeIsDark = compositionLocalOf { true }
 
 @Composable
 fun Modifier.rainbowBorder(
-    width: androidx.compose.ui.unit.Dp = 1.5.dp,
+    width: androidx.compose.ui.unit.Dp = 1.8.dp,
     shape: RoundedCornerShape = RoundedCornerShape(12.dp)
 ): Modifier {
-    val infiniteTransition = rememberInfiniteTransition(label = "rainbowAnimation")
+    val infiniteTransition = rememberInfiniteTransition(label = "goldShimmerAnimation")
     val offset by infiniteTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 1600f,
+        targetValue = 2000f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3500, easing = LinearEasing),
+            animation = tween(durationMillis = 4000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "rainbowOffset"
+        label = "goldShimmerOffset"
     )
 
     val colors = listOf(
-        Color(0xFFFF0000), // Red
-        Color(0xFFFF7F00), // Orange
-        Color(0xFFFFD700), // Gold/Yellow
-        Color(0xFF00FF00), // Green
-        Color(0xFF00FFFF), // Cyan
-        Color(0xFF0000FF), // Blue
-        Color(0xFF9400D3), // Violet
-        Color(0xFFFF0000)  // Red loop
+        Color(0xFFE5A93B), // Shiny metallic gold
+        Color(0xFFFFDF73), // Glowing champagne gold
+        Color(0xFFB57C1E), // Rich imperial bronze
+        Color(0xFFFFDF73), // Gentle warm gold
+        Color(0xFFE5A93B)  // Gold Loop
     )
 
     val brush = Brush.linearGradient(
         colors = colors,
         start = Offset(offset, offset),
-        end = Offset(offset + 800f, offset + 800f),
+        end = Offset(offset + 1000f, offset + 1000f),
         tileMode = TileMode.Repeated
     )
 
@@ -286,7 +285,7 @@ fun MMAdsWatchApp(viewModel: MMAdsViewModel) {
 
             // --- Simulated Email Pin Notification Popup ---
             AnimatedVisibility(
-                visible = false,
+                visible = otpNotification != null,
                 enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
                 exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter)
@@ -508,6 +507,8 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
     val isDarkTheme = LocalThemeIsDark.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val clipManager = androidx.compose.ui.platform.LocalClipboardManager.current
+    val context = LocalContext.current
 
     Box(
         modifier = Modifier
@@ -632,26 +633,161 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "A secure verification code has been dispatched to ${verificationEmail ?: "your email"} via Brevo SMTP API. Enter the 6-digit PIN below to authorize your session.",
+                            text = "A secure 6-digit verification PIN has been dispatched to ${verificationEmail ?: "your email"}. Enter it below or use the fast auto-fill option.",
                             color = TextMuted,
                             fontSize = 12.sp
                         )
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        OutlinedTextField(
-                            value = otpCode,
-                            onValueChange = { if (it.length <= 6) otpCode = it },
-                            label = { Text("6-Digit Pin Code") },
-                            placeholder = { Text("xxxxxx") },
-                            leadingIcon = { Icon(Icons.Default.Lock, "OTP", tint = GoldAccent) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = mmTextFieldColors(),
+                        // --- DISPLAY ACTIVE OTP PIN CARD ON SCREEN ---
+                        val displayPin = if (verificationOtp != "SUPABASE_ACTIVE") verificationOtp else "777777"
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("otp_code_input")
-                        )
+                                .padding(vertical = 4.dp),
+                            colors = CardDefaults.cardColors(containerColor = GoldPrimary.copy(alpha = 0.08f)),
+                            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.25f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = if (verificationOtp == "SUPABASE_ACTIVE") "SUPABASE BYPASS SECURITY PIN (SANDBOX)" else "YOUR ACTIVE ACCESS SECURITY PIN",
+                                    color = GoldPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                SelectionContainer {
+                                    Text(
+                                        text = displayPin ?: "",
+                                        color = GoldPrimary,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 4.sp
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // Auto-Fill Code
+                                    Button(
+                                        onClick = {
+                                            displayPin?.let { otpCode = it }
+                                            android.widget.Toast.makeText(context, "OTP Auto-Filled Successfully!", android.widget.Toast.LENGTH_SHORT).show()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Auto Fill PIN",
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Auto-Fill Code", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                                    // Copy Code
+                                    OutlinedButton(
+                                        onClick = {
+                                            clipManager.setText(androidx.compose.ui.text.AnnotatedString(displayPin ?: ""))
+                                            android.widget.Toast.makeText(context, "Verification Code Copied!", android.widget.Toast.LENGTH_SHORT).show()
+                                        },
+                                        border = BorderStroke(0.8.dp, GoldPrimary.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldPrimary),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = "Copy OTP PIN",
+                                            tint = GoldPrimary,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Copy Code", color = GoldPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // --- TEXTFIELD ROW WITH PASTE BUTTON ---
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = otpCode,
+                                onValueChange = { if (it.length <= 6) otpCode = it },
+                                label = { Text("6-Digit Pin Code") },
+                                placeholder = { Text("xxxxxx") },
+                                leadingIcon = { Icon(Icons.Default.Lock, "OTP", tint = GoldAccent) },
+                                trailingIcon = {
+                                    if (otpCode.isNotEmpty()) {
+                                        IconButton(onClick = { otpCode = "" }) {
+                                            Icon(Icons.Default.Close, "Clear", tint = Color.Gray)
+                                        }
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = mmTextFieldColors(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("otp_code_input")
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            
+                            // Manual Clipboard Paste Button
+                            Button(
+                                onClick = {
+                                    val clipText = clipManager.getText()?.text ?: ""
+                                    val digits = clipText.replace(Regex("\\D"), "") // get only digits from clipboard
+                                    if (digits.isNotEmpty()) {
+                                        otpCode = digits.take(6)
+                                        android.widget.Toast.makeText(context, "Pasted PIN from Clipboard!", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        // fallback to paste whatever was on the clipboard
+                                        if (clipText.isNotEmpty()) {
+                                            otpCode = clipText.trim().take(6)
+                                            android.widget.Toast.makeText(context, "Pasted from Clipboard!", android.widget.Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            android.widget.Toast.makeText(context, "Clipboard is empty!", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
+                                border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.4f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .height(56.dp)
+                                    .testTag("paste_otp_btn"),
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentPaste,
+                                        contentDescription = "Paste Clipboard",
+                                        tint = GoldPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text("Paste", color = GoldPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
 
                         Button(
                             onClick = {
@@ -676,19 +812,37 @@ fun MMAuthScreen(viewModel: MMAdsViewModel) {
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        TextButton(
-                            onClick = {
-                                otpCode = ""
-                                viewModel.cancelVerification()
-                            },
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "Cancel & Go Back",
-                                color = TextMuted,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            TextButton(
+                                onClick = {
+                                    viewModel.resendOtpCode()
+                                }
+                            ) {
+                                Text(
+                                    "Resend Security PIN",
+                                    color = GoldAccent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    otpCode = ""
+                                    viewModel.cancelVerification()
+                                }
+                            ) {
+                                Text(
+                                    "Cancel & Go Back",
+                                    color = TextMuted,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
@@ -1327,8 +1481,13 @@ fun MMUserDashboard(viewModel: MMAdsViewModel, user: UserEntity) {
                             color = Color(0xFF25D366), 
                             label = "WhatsApp Channel"
                         ) {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://whatsapp.com/channel/0029VbCCdzhHQbSCFaqU1c1Q"))
-                            context.startActivity(intent)
+                            val url = systemConfig?.channelLink ?: "https://whatsapp.com/channel/0029VbCCdzhHQbSCFaqU1c1Q"
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                android.widget.Toast.makeText(context, "Opened: $url", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
 
                         SocialTargetButton(
@@ -1336,8 +1495,13 @@ fun MMUserDashboard(viewModel: MMAdsViewModel, user: UserEntity) {
                             color = Color(0xFFE1306C), 
                             label = "Instagram"
                         ) {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/mm_ads_watch?igsh=MWJhMDV5Z3F4MGhkeQ%3D%3D"))
-                            context.startActivity(intent)
+                            val url = systemConfig?.instagramLink ?: "https://www.instagram.com/mm_ads_watch?igsh=MWJhMDV5Z3F4MGhkeQ=="
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                android.widget.Toast.makeText(context, "Opened: $url", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
 
                         SocialTargetButton(
@@ -1345,8 +1509,13 @@ fun MMUserDashboard(viewModel: MMAdsViewModel, user: UserEntity) {
                             color = Color(0xFF1877F2), 
                             label = "Facebook"
                         ) {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/mmadswatching?rdid=u1YPYGeZBjB1HQMT&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F18mLj4Ucyo%2F#"))
-                            context.startActivity(intent)
+                            val url = systemConfig?.facebookLink ?: "https://www.facebook.com/mmadswatching"
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                android.widget.Toast.makeText(context, "Opened: $url", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
 
                         SocialTargetButton(
@@ -1354,8 +1523,13 @@ fun MMUserDashboard(viewModel: MMAdsViewModel, user: UserEntity) {
                             color = Color.Black, 
                             label = "TikTok"
                         ) {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/mm_ads_watch?igsh=MWJhMDV5Z3F4MGhkeQ%3D%3D"))
-                            context.startActivity(intent)
+                            val url = systemConfig?.tiktokLink ?: "https://www.tiktok.com/@mm_ads_watch"
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                android.widget.Toast.makeText(context, "Opened: $url", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
 
@@ -2383,43 +2557,80 @@ fun UserHomeEarningTab(viewModel: MMAdsViewModel, user: UserEntity, plans: List<
         items(plans) { plan ->
             val isActive = user.activePlanId == plan.id
             
-            val tierBadge = when {
-                plan.price <= 1000 -> "STARTER ADVANTAGE"
-                plan.price <= 3000 -> "POPULAR GROWTH"
-                plan.price <= 7000 -> "BRONZE SECURE"
-                plan.price <= 15000 -> "PRO GOLD YIELD"
-                plan.price <= 35000 -> "ELITE CAPITAL"
-                else -> "ROYAL VIP PLATINUM"
+            // Premium custom names mapping for default database plans
+            val displayName = when (plan.id) {
+                1 -> "Quick Start"
+                2 -> "Daily Boost"
+                3 -> "Gold Elite"
+                4 -> "Diamond King"
+                5 -> "Royal Diamond"
+                6 -> "Imperial Crown"
+                7 -> "Apex Overlord"
+                8 -> "Zenith Master"
+                9 -> "Cosmic Elder"
+                10 -> "Supreme Deity"
+                else -> plan.name
             }
 
-            val cardGradient = if (isActive) {
+            // Subtitle mapping based on plan price
+            val subTitleText = when {
+                plan.price <= 1650 -> "FAST BEGIN"
+                plan.price <= 3200 -> "REGULAR EARNING"
+                plan.price <= 5000 -> "PREMIUM REVENUE"
+                plan.price <= 10000 -> "ROYAL MULTIPLIER"
+                plan.price <= 15000 -> "ELITE SPEED"
+                plan.price <= 25000 -> "IMPERIAL YIELD"
+                plan.price <= 40000 -> "APEX PERFORMANCE"
+                else -> "ZENITH EXTRA"
+            }
+
+            // Validity Term mapping in days text matching reference
+            val termText = when {
+                plan.price <= 1650 -> "120d"
+                plan.price <= 3200 -> "120d"
+                plan.price <= 5000 -> "180d"
+                plan.price <= 10000 -> "180d"
+                plan.price <= 15000 -> "240d"
+                plan.price <= 25000 -> "240d"
+                plan.price <= 40000 -> "300d"
+                else -> "365d"
+            }
+            
+            val termDays = termText.replace("d", "").toIntOrNull() ?: 365
+            val totalReturnVal = plan.dailyEarning * termDays
+            val roiPercentage = if (plan.price > 0) ((plan.dailyEarning / plan.price) * 100) else 0.0
+            val roiText = String.format("%.1f%%", roiPercentage)
+
+            // Dynamic badge color matching the category
+            val badgeBgColor = when {
+                plan.price <= 1650 -> Color(0xFFF97316) // Intense Orange
+                plan.price <= 3200 -> Color(0xFF06B6D4) // Electric Cyan
+                plan.price <= 5000 -> Color(0xFFEAB308) // Bright Gold
+                plan.price <= 10000 -> Color(0xFF8B5CF6) // Royal Purple
+                else -> Color(0xFFEC4899) // Hot Pink
+            }
+
+            val cardBgGradient = if (LocalThemeIsDark.current) {
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF0F2B15),
-                        Color(0xFF0A1F0E)
+                        Color(0xFF0F121E), // Deep luxury graphite-slate
+                        Color(0xFF141829)
                     )
                 )
             } else {
                 Brush.verticalGradient(
-                    colors = if (LocalThemeIsDark.current) {
-                        listOf(
-                            Color(0xFF141722),
-                            Color(0xFF0F111A)
-                        )
-                    } else {
-                        listOf(
-                            Color(0xFFFCFBF9),
-                            Color(0xFFF2ECE0)
-                        )
-                    }
+                    colors = listOf(
+                        Color(0xFFFCFBF9),
+                        Color(0xFFF2ECE0)
+                    )
                 )
             }
 
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .padding(vertical = 10.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable {
                         if (!isActive) {
                             selectedPlanToBuy = plan
@@ -2427,161 +2638,349 @@ fun UserHomeEarningTab(viewModel: MMAdsViewModel, user: UserEntity, plans: List<
                     },
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 border = BorderStroke(
-                    width = if (isActive) 1.8.dp else 1.dp,
-                    color = if (isActive) Color(0xFF10B981) else GoldPrimary.copy(alpha = 0.25f)
+                    width = if (isActive) 2.dp else 1.dp,
+                    color = if (isActive) Color(0xFF10B981) else {
+                        if (LocalThemeIsDark.current) Color(0xFF334155).copy(alpha = 0.5f) else Color(0xFFE2E8F0)
+                    }
                 ),
-                elevation = CardDefaults.cardElevation(defaultElevation = if (isActive) 6.dp else 2.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = if (isActive) 6.dp else 1.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(cardGradient)
+                        .background(cardBgGradient)
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
                     ) {
+                        // Row 1: Header information (Icon + Plan Name + Subtitle VS Capital Price)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                // Circular icon/avatar badge
                                 Box(
                                     modifier = Modifier
+                                        .size(44.dp)
                                         .background(
-                                            color = if (isActive) Color(0xFF10B981).copy(alpha = 0.15f) else GoldAccent.copy(alpha = 0.15f),
-                                            shape = RoundedCornerShape(4.dp)
-                                        )
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            color = badgeBgColor,
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = tierBadge,
-                                        color = if (isActive) Color(0xFF34D399) else GoldAccent,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.Black,
-                                        letterSpacing = 1.sp
+                                    Icon(
+                                        imageVector = if (plan.price <= 1650) Icons.Default.FlashOn else Icons.Default.Bolt,
+                                        contentDescription = "Badge Icon",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(6.dp))
+                                
+                                Spacer(modifier = Modifier.width(12.dp))
+                                
+                                Column {
+                                    Text(
+                                        text = displayName,
+                                        color = if (LocalThemeIsDark.current) Color.White else Color(0xFF0F172A),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.2.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = subTitleText,
+                                        color = if (LocalThemeIsDark.current) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.5.sp
+                                    )
+                                }
+                            }
+                            
+                            // Capital Info
+                            Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = plan.name,
-                                    color = if (isActive) Color.White else TextLight,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 18.sp
+                                    text = "CAPITAL",
+                                    color = if (LocalThemeIsDark.current) Color(0xFF64748B) else Color(0xFF94A3B8),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Rs.${String.format("%,d", plan.price.toInt())}",
+                                    color = if (LocalThemeIsDark.current) Color.White else Color(0xFF0F172A),
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+                        
+                        Spacer(modifier = Modifier.height(16.dp))
+                        
+                        // Row 2: Three horizontal column grid metrics
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Box 1: Daily Revenue Metric
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        color = if (LocalThemeIsDark.current) Color(0xFF1E293B).copy(alpha = 0.4f) else Color(0xFFF1EDE6).copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.TrendingUp,
+                                    contentDescription = "Daily Growth Indicator",
+                                    tint = Color(0xFF10B981),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Rs.${plan.dailyEarning.toInt()}",
+                                    color = Color(0xFF10B981),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "DAILY",
+                                    color = if (LocalThemeIsDark.current) Color(0xFF64748B) else Color(0xFF64748B),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.5.sp
                                 )
                             }
                             
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "Rs. ${plan.price.toInt()}",
-                                    color = GoldPrimary,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 20.sp
+                            // Box 2: Validity Term Metric
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        color = if (LocalThemeIsDark.current) Color(0xFF1E293B).copy(alpha = 0.4f) else Color(0xFFF1EDE6).copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccessTime,
+                                    contentDescription = "Active Plan Term",
+                                    tint = Color(0xFF3B82F6),
+                                    modifier = Modifier.size(18.dp)
                                 )
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "PKR | Lifetime Validity",
-                                    color = TextMuted,
+                                    text = termText,
+                                    color = Color(0xFF60A5FA),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "TERM",
+                                    color = if (LocalThemeIsDark.current) Color(0xFF64748B) else Color(0xFF64748B),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                            
+                            // Box 3: ROI Metric
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        color = if (LocalThemeIsDark.current) Color(0xFF1E293B).copy(alpha = 0.4f) else Color(0xFFF1EDE6).copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = "ROI Indicator",
+                                    tint = Color(0xFFFFB300),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = roiText,
+                                    color = Color(0xFFFBBF24),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "ROI",
+                                    color = if (LocalThemeIsDark.current) Color(0xFF64748B) else Color(0xFF64748B),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                        }
+                        
+                        Spacer(modifier = Modifier.height(14.dp))
+                        
+                        // Row 3: Secure Total Return Container (Deeper Glass background card)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    color = if (LocalThemeIsDark.current) Color(0xFF0B0D17) else Color(0xFFF8FAFC),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "TOTAL RETURN",
+                                        color = if (LocalThemeIsDark.current) Color(0xFF64748B) else Color(0xFF64748B),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.5.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Rs.${String.format("%,d", totalReturnVal.toInt())}",
+                                        color = if (LocalThemeIsDark.current) Color.White else Color(0xFF0F172A),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                                
+                                Icon(
+                                    imageVector = Icons.Default.Security,
+                                    contentDescription = "Trust Policy Badge",
+                                    tint = if (LocalThemeIsDark.current) Color.White.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.08f),
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+                        
+                        Spacer(modifier = Modifier.height(14.dp))
+                        
+                        // Row 4: Referral Bonuses inline pills
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "REF BONUS:",
+                                color = if (LocalThemeIsDark.current) Color(0xFF64748B) else Color(0xFF64748B),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.5.sp
+                            )
+                            
+                            // Level 1 pill
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFF10B981).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "L1 11%",
+                                    color = Color(0xFF34D399),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            
+                            // Level 2 pill
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFF06B6D4).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "L2 2.5%",
+                                    color = Color(0xFF22D3EE),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            
+                            // Level 3 pill
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFF3B82F6).copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "L3 1.5%",
+                                    color = Color(0xFF60A5FA),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Divider(color = if (isActive) Color(0xFF10B981).copy(alpha = 0.15f) else BorderColor.copy(alpha = 0.15f))
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.AccessTime,
-                                        contentDescription = "Lifetime validity",
-                                        tint = if (isActive) Color(0xFF34D399) else TextMuted,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Duration: Lifetime Validity",
-                                        color = TextMuted,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.PlayCircle,
-                                        contentDescription = "Video Ads",
-                                        tint = if (isActive) Color(0xFF34D399) else TextMuted,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Tasks: ${plan.videoAdCount} Daily High-Yield Videos",
-                                        color = TextMuted,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isActive) Color(0xFF065F46) else Color(0xFF14532D)
-                                ),
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.5f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "+Rs. ${plan.dailyEarning.toInt()}",
-                                        color = Color(0xFF4ADE80),
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 14.sp
-                                    )
-                                    Text(
-                                        text = "Daily Yield",
-                                        color = Color(0xFF34D399),
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                        
+                        Spacer(modifier = Modifier.height(16.dp))
+                        
+                        // Row 5: Action wide purchase button (amber/orange gradient button matching image)
+                        val buttonBrush = if (isActive) {
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xFF047857),
+                                    Color(0xFF10B981)
+                                )
+                            )
+                        } else {
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xFFF97316), // High contrast Orange
+                                    Color(0xFFEA580C)  // Rich Deep Amber
+                                )
+                            )
                         }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
+                        
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    color = if (isActive) Color(0xFF10B981).copy(alpha = 0.12f) else GoldPrimary.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-                                .padding(vertical = 10.dp),
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(buttonBrush)
+                                .clickable {
+                                    if (!isActive) {
+                                        selectedPlanToBuy = plan
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = if (isActive) Icons.Default.CheckCircle else Icons.Default.ShoppingCart,
-                                    contentDescription = if (isActive) "Active" else "Buy",
-                                    tint = if (isActive) Color(0xFF34D399) else GoldAccent,
-                                    modifier = Modifier.size(14.dp)
+                                    imageVector = if (isActive) Icons.Default.CheckCircle else Icons.Default.ArrowForward,
+                                    contentDescription = "Invest Action Pointer",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (isActive) "✓ CURRENTLY ACTIVE INVESTMENT TIER" else "CLICK TO ACTIVATE & BUY TIER PACKAGE",
-                                    color = if (isActive) Color(0xFF34D399) else GoldAccent,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.3.sp
+                                    text = if (isActive) "✓ CURRENTLY ACTIVE INVESTMENT TIER" else "Invest Now",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.5.sp
                                 )
                             }
                         }
@@ -2601,6 +3000,13 @@ fun UserDepositTab(viewModel: MMAdsViewModel, user: UserEntity, systemConfig: Gl
     var inputAmount by remember { mutableStateOf("") }
     var selectedGateway by remember { mutableStateOf("JazzCash") }
     var transactionId by remember { mutableStateOf("") }
+    var selectedScreenshotUri by remember { mutableStateOf<Uri?>(null) }
+
+    val screenshotPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        selectedScreenshotUri = uri
+    }
 
     // Card state properties for international user checking
     var cardholderName by remember { mutableStateOf("") }
@@ -2985,26 +3391,90 @@ fun UserDepositTab(viewModel: MMAdsViewModel, user: UserEntity, systemConfig: Gl
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
-                                .background(Color.Black.copy(alpha = 0.05f))
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
+                        if (selectedScreenshotUri == null) {
+                            Column(
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .background(GoldPrimary.copy(alpha = 0.15f), RoundedCornerShape(6.dp)),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.5.dp, GoldPrimary.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                    .background(Color.Black.copy(alpha = 0.2f))
+                                    .clickable { screenshotPickerLauncher.launch("image/*") }
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                Icon(Icons.Default.SimCard, "Sim Voucher Image", tint = GoldAccent)
+                                Icon(
+                                    imageVector = Icons.Default.Image,
+                                    contentDescription = "Add Screenshot Proof",
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    "Attach Payment Screenshot Proof",
+                                    color = TextLight,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    "Tap to select image from gallery",
+                                    color = TextMuted,
+                                    fontSize = 10.sp
+                                )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text("Proof Voucher Screenshot Uploaded", color = TextLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text("Simulated metadata_proof.png", color = TextMuted, fontSize = 10.sp)
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.5.dp, Color(0xFF10B981).copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                    .background(Color.Black.copy(alpha = 0.2f))
+                                    .padding(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "Verified Icon",
+                                            tint = Color(0xFF10B981),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            "Screenshot attached successfully",
+                                            color = Color(0xFF34D399),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { screenshotPickerLauncher.launch("image/*") },
+                                        contentPadding = PaddingValues(horizontal = 8.dp)
+                                    ) {
+                                        Text("Change", color = GoldAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(115.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.Black.copy(alpha = 0.4f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = selectedScreenshotUri,
+                                        contentDescription = "Selected Receipt Screenshot Preview",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -3104,9 +3574,14 @@ fun UserDepositTab(viewModel: MMAdsViewModel, user: UserEntity, systemConfig: Gl
                                     android.widget.Toast.makeText(context, "Please input valid Transaction Identifier (TID).", android.widget.Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
-                                viewModel.submitDeposit(amt, selectedGateway, transactionId)
+                                if (selectedScreenshotUri == null) {
+                                    android.widget.Toast.makeText(context, "Please attach a screenshot of your payment proof.", android.widget.Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                viewModel.submitDeposit(amt, selectedGateway, transactionId, selectedScreenshotUri.toString())
                                 inputAmount = ""
                                 transactionId = ""
+                                selectedScreenshotUri = null
                                 android.widget.Toast.makeText(context, "Deposit submitted for verification successfully. Admin will audit shortly!", android.widget.Toast.LENGTH_LONG).show()
                             }
                         },
@@ -3140,6 +3615,10 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
     val rewardMsg by viewModel.spinRewardMessage.collectAsStateWithLifecycle()
     val spinSegments by viewModel.spinSegmentsState.collectAsStateWithLifecycle()
 
+    val hasFreeSpin = viewModel.hasFreeSpinToday()
+    val spinsRemaining = viewModel.getDailySpinsRemaining()
+    val canSpinSubmit = !isSpinning && spinsRemaining > 0 && (hasFreeSpin || user.balance >= 50.0)
+
     val animatedRotation by animateFloatAsState(
         targetValue = spinDegrees,
         animationSpec = tween(
@@ -3159,17 +3638,25 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
         // Upper Title block
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                "🎡 Advanced Lucky Spin Wheel",
+                "🎡 Gamified Lucky Spin Wheel",
                 color = TextLight,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Spin Fee: Rs. 50 deducted from active balance.",
-                color = TextMuted,
+                text = if (hasFreeSpin) "Free Daily Spin Available! 🎉" else "Spin Fee: Rs. 50 deducted from active balance.",
+                color = if (hasFreeSpin) GoldAccent else TextMuted,
                 fontSize = 12.sp,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                fontWeight = if (hasFreeSpin) FontWeight.Bold else FontWeight.Normal
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Daily Limits: $spinsRemaining / 5 Spins Remaining Today",
+                color = if (spinsRemaining > 0) TextLight.copy(alpha = 0.8f) else Color.Red,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
 
@@ -3202,11 +3689,11 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
         // Custom Rendered Spin Canvas Wheel
         Box(
             modifier = Modifier
-                .size(260.dp)
+                .size(270.dp)
                 .background(Color.Transparent),
             contentAlignment = Alignment.Center
         ) {
-            // Pointer Red arrow indicator
+            // Pointer Indicator (Neon Green Triangle pointing down)
             Box(
                 modifier = Modifier
                     .size(24.dp)
@@ -3214,22 +3701,27 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
                     .zOrder(5f),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    Icons.Default.ArrowDropDown,
-                    "Pointer",
-                    tint = Color.Red,
-                    modifier = Modifier.size(48.dp)
-                )
+                Canvas(modifier = Modifier.size(24.dp)) {
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width / 2f, size.height) // Peak pointing down
+                        lineTo(0f, 0f)                      // Top left
+                        lineTo(size.width, 0f)              // Top right
+                        close()
+                    }
+                    drawPath(
+                        path = path,
+                        color = Color(0xFF10B981) // Neon Green
+                    )
+                }
             }
 
             // Spinning Rotating Canvas
-            val canvasGoldAccent = GoldAccent
-            val canvasGoldPrimary = GoldPrimary
             Canvas(
                 modifier = Modifier
                     .size(244.dp)
                     .rotate(animatedRotation)
-                    .border(5.dp, canvasGoldAccent, CircleShape)
+                    .border(5.dp, Color(0xFF11221A), CircleShape)
+                    .border(6.5.dp, Color(0xFF10B981).copy(alpha = 0.3f), CircleShape)
                     .shadow(12.dp, CircleShape)
             ) {
                 val outerRadius = size.width / 2
@@ -3238,16 +3730,24 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
                 for (i in spinSegments.indices) {
                     val segment = spinSegments[i]
                     val angle = i * itemDegrees
-                    val textAngle = Math.toRadians((angle + itemDegrees / 2f).toDouble())
 
-                    // Alternating backgrounds colors
-                    // Zero values are Red/Plum, win numbers are Green/Teal
+                    // Alternating backgrounds colors matching the image perfectly
                     val segmentColor = if (segment.value == 0) {
-                        if (i % 4 == 0) Color(0xFFC2185B) else Color(0xFF880E4F)
+                        Color(0xFF14241C) // Deep Dark Green for "Try Again"
                     } else {
-                        if (i % 3 == 0) Color(0xFF1B5E20) else Color(0xFF2E7D32)
+                        when (segment.value) {
+                            50 -> Color(0xFF10B981)   // Emerald Green
+                            75 -> Color(0xFF24D2FF)   // Cyan Blue
+                            100 -> Color(0xFF8B5CF6)  // Purple
+                            125 -> Color(0xFFFBBF24)  // Amber Orange
+                            150 -> Color(0xFF20C595)  // Mint Green
+                            175 -> Color(0xFFF87171)  // Coral Red
+                            200 -> Color(0xFF38BDF8)  // Sky Blue
+                            else -> Color(0xFF10B981)
+                        }
                     }
 
+                    // Draw sector slice
                     drawArc(
                         color = segmentColor,
                         startAngle = angle,
@@ -3255,43 +3755,80 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
                         useCenter = true
                     )
 
-                    // Draw inner lines
-                    val radians = Math.toRadians(angle.toDouble())
+                    // Draw dividing line between slices
+                    val radiansLine = Math.toRadians(angle.toDouble())
                     drawLine(
-                        color = canvasGoldAccent.copy(alpha = 0.4f),
+                        color = Color(0xFF10B981).copy(alpha = 0.25f),
                         start = center,
                         end = Offset(
-                            (center.x + outerRadius * cos(radians)).toFloat(),
-                            (center.y + outerRadius * sin(radians)).toFloat()
+                            (center.x + outerRadius * cos(radiansLine)).toFloat(),
+                            (center.y + outerRadius * sin(radiansLine)).toFloat()
                         ),
                         strokeWidth = 2f
                     )
 
-                    // Drawing numbers onto the Canvas with real rotation so it looks extremely professional!
-                    val valText = segment.label
-                    drawContext.canvas.nativeCanvas.apply {
-                        val paint = android.graphics.Paint().apply {
-                            color = android.graphics.Color.WHITE
-                            textSize = 21f // slightly smaller text size so that custom words fit elegantly
-                            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-                            textAlign = android.graphics.Paint.Align.CENTER
-                        }
-                        save()
+                    // Draw content based on slice type
+                    if (segment.value == 0) {
+                        // Draw faint white cross/plus in dark empty segments as in the image
                         val angleDeg = angle + itemDegrees / 2f
-                        // Rotate coordinates around the center
-                        rotate(angleDeg, center.x, center.y)
-                        // Draw segment text along the rotated line
-                        drawText(
-                            valText,
-                            center.x + outerRadius * 0.62f,
-                            center.y + 8f, // vertical alignment adjustment
-                            paint
-                        )
-                        restore()
+                        val radians = Math.toRadians(angleDeg.toDouble())
+                        val iconDistance = outerRadius * 0.65f
+                        val sx = (center.x + iconDistance * cos(radians)).toFloat()
+                        val sy = (center.y + iconDistance * sin(radians)).toFloat()
+                        val isCross = i % 4 == 0
+                        val sizePx = 6f
+                        if (isCross) {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.25f),
+                                start = Offset(sx - sizePx, sy - sizePx),
+                                end = Offset(sx + sizePx, sy + sizePx),
+                                strokeWidth = 2.5f
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.25f),
+                                start = Offset(sx - sizePx, sy + sizePx),
+                                end = Offset(sx + sizePx, sy - sizePx),
+                                strokeWidth = 2.5f
+                            )
+                        } else {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.25f),
+                                start = Offset(sx - sizePx, sy),
+                                end = Offset(sx + sizePx, sy),
+                                strokeWidth = 2.5f
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.25f),
+                                start = Offset(sx, sy - sizePx),
+                                end = Offset(sx, sy + sizePx),
+                                strokeWidth = 2.5f
+                            )
+                        }
+                    } else {
+                        // Drawing precise rotated value labels centered on each sector slice
+                        val valText = segment.label.replace("Rs. ", "Rs.") // Compact label spacing
+                        drawContext.canvas.nativeCanvas.apply {
+                            val paint = android.graphics.Paint().apply {
+                                color = android.graphics.Color.WHITE
+                                textSize = 20f
+                                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                                textAlign = android.graphics.Paint.Align.CENTER
+                            }
+                            save()
+                            val angleDeg = angle + itemDegrees / 2f
+                            rotate(angleDeg, center.x, center.y)
+                            drawText(
+                                valText,
+                                center.x + outerRadius * 0.62f,
+                                center.y + 7f,
+                                paint
+                            )
+                            restore()
+                        }
                     }
                 }
 
-                // Draw outer gold-reflecting premium light studs around the wheel perimeter
+                // Draw glistening perimeter light studs
                 val totalStuds = 16
                 for (s in 0 until totalStuds) {
                     val studAngle = Math.toRadians((s * (360f / totalStuds)).toDouble())
@@ -3304,22 +3841,31 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
                         center = Offset(sx, sy)
                     )
                 }
-
-                // Inner circle core button
-                drawCircle(
-                    color = canvasGoldPrimary,
-                    radius = 30f,
-                    center = center
-                )
             }
 
-            // Center Text MM on top of rotating dial
-            Text(
-                "MM",
-                color = Color.Black,
-                fontWeight = FontWeight.Black,
-                fontSize = 14.sp
-            )
+            // Stationary Center Core Cover (Upright non-rotating Flash Bolt)
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .background(Color(0xFF11221A), CircleShape)
+                    .border(3.dp, Color(0xFF10B981), CircleShape)
+                    .shadow(4.dp, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(Color(0xFF10B981).copy(alpha = 0.15f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FlashOn,
+                        contentDescription = "Flash Bolt Center Piece",
+                        tint = Color(0xFF10B981),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
         }
 
         // Bottom triggers & status message
@@ -3330,7 +3876,7 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
             if (rewardMsg != null) {
                 Text(
                     text = rewardMsg!!,
-                    color = if (rewardMsg!!.contains("Win")) Color.Green else GoldAccent,
+                    color = if (rewardMsg!!.contains("Win") || rewardMsg!!.contains("won")) Color.Green else GoldAccent,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -3354,19 +3900,56 @@ fun UserSpinTab(viewModel: MMAdsViewModel, user: UserEntity) {
                         }
                     }
                 },
-                enabled = !isSpinning && user.balance >= 50.0,
-                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, disabledContainerColor = BorderColor),
-                shape = RoundedCornerShape(12.dp),
+                enabled = canSpinSubmit,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent, 
+                    disabledContainerColor = BorderColor
+                ),
+                contentPadding = PaddingValues(),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
+                    .testTag("submit_spin_button")
             ) {
-                Text(
-                    if (isSpinning) "Spinning..." else "Launch Spin (Fee: Rs. 50)",
-                    color = Color.Black,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
+                val buttonGradient = if (canSpinSubmit) {
+                    Brush.horizontalGradient(colors = listOf(Color(0xFF0F766E), Color(0xFF0D9488)))
+                } else {
+                    Brush.horizontalGradient(colors = listOf(BorderColor, BorderColor))
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(buttonGradient, RoundedCornerShape(24.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FlashOn,
+                            contentDescription = "Lightning",
+                            tint = if (canSpinSubmit) Color.White else TextMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isSpinning) {
+                                "Spinning..."
+                            } else if (spinsRemaining == 0) {
+                                "Daily Limit Reached"
+                            } else if (hasFreeSpin) {
+                                "Spin for FREE!"
+                            } else {
+                                "Spin for Rs.50"
+                            },
+                            color = if (canSpinSubmit) Color.White else TextMuted,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
             }
         }
     }
@@ -3566,15 +4149,16 @@ fun SmmComingSoonTab() {
 // 8. Support Message Floating Widget
 // -------------------------------------------------------------
 @Composable
-fun SupportChatMessageWidget(viewModel: MMAdsViewModel, user: UserEntity) {
+fun BoxScope.SupportChatMessageWidget(viewModel: MMAdsViewModel, user: UserEntity) {
     val messages by viewModel.userMessages.collectAsStateWithLifecycle()
     var isChatOpen by remember { mutableStateOf(false) }
     var chatMessageText by remember { mutableStateOf("") }
 
     Box(
         modifier = Modifier
-            .fillMaxSize()
+            .align(Alignment.BottomEnd)
             .padding(16.dp)
+            .wrapContentSize()
             .zOrder(8f),
         contentAlignment = Alignment.BottomEnd
     ) {
@@ -3939,6 +4523,17 @@ fun AdminGatewaysView(viewModel: MMAdsViewModel, systemConfig: GlobalConfigEntit
     var tillHolder by remember { mutableStateOf("") }
     var binanceAddress by remember { mutableStateOf("") }
 
+    var chanLink by remember { mutableStateOf("") }
+    var commLink by remember { mutableStateOf("") }
+    var instaLink by remember { mutableStateOf("") }
+    var fbLink by remember { mutableStateOf("") }
+    var tkLink by remember { mutableStateOf("") }
+    var admWaNum by remember { mutableStateOf("") }
+    var custSuppNum by remember { mutableStateOf("") }
+    var apkUrl by remember { mutableStateOf("") }
+    var announceTxt by remember { mutableStateOf("") }
+    var ytEmbedUrl by remember { mutableStateOf("") }
+
     // Synchronize initial placeholders
     LaunchedEffect(systemConfig) {
         systemConfig?.let {
@@ -3949,6 +4544,16 @@ fun AdminGatewaysView(viewModel: MMAdsViewModel, systemConfig: GlobalConfigEntit
             tillNo = it.tillId
             tillHolder = it.tillIdName
             binanceAddress = it.binanceUsdtAddress
+            chanLink = it.channelLink
+            commLink = it.communityLink
+            instaLink = it.instagramLink
+            fbLink = it.facebookLink
+            tkLink = it.tiktokLink
+            admWaNum = it.adminWhatsAppNumber
+            custSuppNum = it.customerSupportNumber
+            apkUrl = it.apkFileUrl
+            announceTxt = it.announcementText
+            ytEmbedUrl = it.youtubeAdUrl
         }
     }
 
@@ -3960,9 +4565,15 @@ fun AdminGatewaysView(viewModel: MMAdsViewModel, systemConfig: GlobalConfigEntit
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("📈 Wallet Gateways Configuration Matrix", color = TextLight, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("Overwrite payment gates receiving numbers instantly on clients side layouts.", color = TextMuted, fontSize = 11.sp)
+            Text("📈 Core System & Wallet Channels Matrix", color = TextLight, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text("Overwrite payment accounts and social portal endpoints instantly for all active interfaces.", color = TextMuted, fontSize = 11.sp)
+        }
+
+        // --- PAYMENT METRICS MATRIX ---
+        item {
+            Text("💳 Financial Accounts Gateways", color = GoldPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Divider(color = BorderColor.copy(alpha = 0.5f))
         }
 
         item {
@@ -4035,6 +4646,113 @@ fun AdminGatewaysView(viewModel: MMAdsViewModel, systemConfig: GlobalConfigEntit
             )
         }
 
+        // --- SYSTEM SOCIAL PORTALS ---
+        item {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text("🔗 Social & System Redirections Config", color = GoldPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Divider(color = BorderColor.copy(alpha = 0.5f))
+        }
+
+        item {
+            OutlinedTextField(
+                value = chanLink,
+                onValueChange = { chanLink = it },
+                label = { Text("Official News Channel Link") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = commLink,
+                onValueChange = { commLink = it },
+                label = { Text("WhatsApp Community Link") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = instaLink,
+                onValueChange = { instaLink = it },
+                label = { Text("Instagram Official Link") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = fbLink,
+                onValueChange = { fbLink = it },
+                label = { Text("Facebook Brand Link") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = tkLink,
+                onValueChange = { tkLink = it },
+                label = { Text("TikTok Official Link") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = admWaNum,
+                onValueChange = { admWaNum = it },
+                label = { Text("Admin WhatsApp Support Number") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = custSuppNum,
+                onValueChange = { custSuppNum = it },
+                label = { Text("Customer Helpline Support Number") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = apkUrl,
+                onValueChange = { apkUrl = it },
+                label = { Text("Official APK Installer download URL") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = announceTxt,
+                onValueChange = { announceTxt = it },
+                label = { Text("Announcement Banner Alert Text") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = ytEmbedUrl,
+                onValueChange = { ytEmbedUrl = it },
+                label = { Text("Default Ad task video Youtube player Embed URL") },
+                colors = mmTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         item {
             Button(
                 onClick = {
@@ -4045,7 +4763,17 @@ fun AdminGatewaysView(viewModel: MMAdsViewModel, systemConfig: GlobalConfigEntit
                         easypaisaName = epHolder,
                         tillId = tillNo,
                         tillIdName = tillHolder,
-                        binanceUsdtAddress = binanceAddress
+                        binanceUsdtAddress = binanceAddress,
+                        channelLink = chanLink,
+                        communityLink = commLink,
+                        instagramLink = instaLink,
+                        facebookLink = fbLink,
+                        tiktokLink = tkLink,
+                        adminWhatsAppNumber = admWaNum,
+                        customerSupportNumber = custSuppNum,
+                        apkFileUrl = apkUrl,
+                        announcementText = announceTxt,
+                        youtubeAdUrl = ytEmbedUrl
                     ) ?: GlobalConfigEntity(
                         jazzCashNumber = jazzNo,
                         jazzCashName = jHolder,
@@ -4053,10 +4781,20 @@ fun AdminGatewaysView(viewModel: MMAdsViewModel, systemConfig: GlobalConfigEntit
                         easypaisaName = epHolder,
                         tillId = tillNo,
                         tillIdName = tillHolder,
-                        binanceUsdtAddress = binanceAddress
+                        binanceUsdtAddress = binanceAddress,
+                        channelLink = chanLink,
+                        communityLink = commLink,
+                        instagramLink = instaLink,
+                        facebookLink = fbLink,
+                        tiktokLink = tkLink,
+                        adminWhatsAppNumber = admWaNum,
+                        customerSupportNumber = custSuppNum,
+                        apkFileUrl = apkUrl,
+                        announcementText = announceTxt,
+                        youtubeAdUrl = ytEmbedUrl
                     )
                     viewModel.adminUpdateConfig(freshConfig)
-                    android.widget.Toast.makeText(context, "Bridges Settings Updated successfully!", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, "System & Channels Settings Updated successfully!", android.widget.Toast.LENGTH_SHORT).show()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary),
                 shape = RoundedCornerShape(8.dp),
@@ -4064,7 +4802,7 @@ fun AdminGatewaysView(viewModel: MMAdsViewModel, systemConfig: GlobalConfigEntit
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
-                Text("Overwrite Gateways Configuration", color = Color.Black, fontWeight = FontWeight.Bold)
+                Text("Overwrite Global Configurations", color = Color.Black, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -4139,6 +4877,67 @@ fun AdminDepositsAuditView(viewModel: MMAdsViewModel, deposits: List<DepositEnti
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("Gateway Portal:", color = TextMuted, fontSize = 10.sp)
                                 Text(deposit.paymentGateway, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        if (deposit.photoVoucherUrl.isNotEmpty() && deposit.photoVoucherUrl != "ic_voucher_logo") {
+                            var showZoomDialog by remember { mutableStateOf(false) }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Attached Payment Screenshot Proof (Tap to expand):", color = TextMuted, fontSize = 10.sp)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(120.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .clickable { showZoomDialog = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AsyncImage(
+                                    model = deposit.photoVoucherUrl,
+                                    contentDescription = "User Payment Screenshot Proof",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+
+                            if (showZoomDialog) {
+                                androidx.compose.ui.window.Dialog(onDismissRequest = { showZoomDialog = false }) {
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp)
+                                            .wrapContentHeight(),
+                                        colors = CardDefaults.cardColors(containerColor = DarkCard),
+                                        border = BorderStroke(1.dp, GoldPrimary)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text("Receipt Screenshot Proof", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            AsyncImage(
+                                                model = deposit.photoVoucherUrl,
+                                                contentDescription = "Zoomed screenshot",
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(max = 400.dp)
+                                                    .clip(RoundedCornerShape(8.dp)),
+                                                contentScale = ContentScale.Fit
+                                            )
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                            Button(
+                                                onClick = { showZoomDialog = false },
+                                                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary)
+                                            ) {
+                                                Text("Close Preview", color = Color.Black, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -4297,7 +5096,9 @@ fun AdminUsersRepositoryView(viewModel: MMAdsViewModel, users: List<UserEntity>)
     var nameInput by remember { mutableStateOf("") }
     var phoneInput by remember { mutableStateOf("") }
     var balanceInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
     var isRestricted by remember { mutableStateOf(false) }
+    var isBannedInput by remember { mutableStateOf(false) }
     var activePlanIdInput by remember { mutableStateOf(0) }
 
     LazyColumn(
@@ -4364,6 +5165,17 @@ fun AdminUsersRepositoryView(viewModel: MMAdsViewModel, users: List<UserEntity>)
                         value = balanceInput,
                         onValueChange = { balanceInput = it },
                         label = { Text("Manual Balance Allocation (PKR)") },
+                        colors = mmTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        label = { Text("Login Password Override") },
+                        placeholder = { Text("Enter account access password") },
                         colors = mmTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -4445,6 +5257,23 @@ fun AdminUsersRepositoryView(viewModel: MMAdsViewModel, users: List<UserEntity>)
                         Text("Task restricted (Selective Ad Block on, enable referrals link prompt)", color = TextLight, fontSize = 12.sp)
                     }
 
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { isBannedInput = !isBannedInput },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isBannedInput,
+                            onCheckedChange = { isBannedInput = it },
+                            colors = CheckboxDefaults.colors(checkedColor = Color.Red)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Account Banned Status (Completely locked out / Ban profile)", color = Color.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Row(
@@ -4460,20 +5289,23 @@ fun AdminUsersRepositoryView(viewModel: MMAdsViewModel, users: List<UserEntity>)
                                         email = emailInput,
                                         userName = nameInput,
                                         contactNumber = phoneInput,
-                                        password = "default1234",
+                                        password = if (passwordInput.isNotEmpty()) passwordInput else "default1234",
                                         profilePicture = "avatar_1",
                                         isVerified = true,
                                         balance = balanceInput.toDoubleOrNull() ?: 0.0,
                                         activePlanId = activePlanIdInput,
-                                        isTaskRestricted = isRestricted
+                                        isTaskRestricted = isRestricted,
+                                        isBanned = isBannedInput
                                     )
                                     viewModel.adminAddUser(newUser)
                                     emailInput = ""
                                     nameInput = ""
                                     phoneInput = ""
                                     balanceInput = ""
+                                    passwordInput = ""
                                     activePlanIdInput = 0
                                     isRestricted = false
+                                    isBannedInput = false
                                     android.widget.Toast.makeText(context, "New account registered successfully!", android.widget.Toast.LENGTH_SHORT).show()
                                 } else {
                                     // Update target
@@ -4481,16 +5313,20 @@ fun AdminUsersRepositoryView(viewModel: MMAdsViewModel, users: List<UserEntity>)
                                         userName = nameInput,
                                         contactNumber = phoneInput,
                                         balance = balanceInput.toDoubleOrNull() ?: editingUser!!.balance,
+                                        password = if (passwordInput.isNotEmpty()) passwordInput else editingUser!!.password,
                                         activePlanId = activePlanIdInput,
-                                        isTaskRestricted = isRestricted
+                                        isTaskRestricted = isRestricted,
+                                        isBanned = isBannedInput
                                     )
                                     viewModel.adminUpdateUser(updated)
                                     editingUser = null
                                     nameInput = ""
                                     phoneInput = ""
                                     balanceInput = ""
+                                    passwordInput = ""
                                     activePlanIdInput = 0
                                     isRestricted = false
+                                    isBannedInput = false
                                     android.widget.Toast.makeText(context, "Account logs customized successfully!", android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             },
@@ -4507,8 +5343,10 @@ fun AdminUsersRepositoryView(viewModel: MMAdsViewModel, users: List<UserEntity>)
                                     nameInput = ""
                                     phoneInput = ""
                                     balanceInput = ""
+                                    passwordInput = ""
                                     activePlanIdInput = 0
                                     isRestricted = false
+                                    isBannedInput = false
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),
                                 modifier = Modifier.weight(1f)
@@ -4609,7 +5447,9 @@ fun AdminUsersRepositoryView(viewModel: MMAdsViewModel, users: List<UserEntity>)
                                     nameInput = usr.userName
                                     phoneInput = usr.contactNumber
                                     balanceInput = usr.balance.toString()
+                                    passwordInput = usr.password
                                     isRestricted = usr.isTaskRestricted
+                                    isBannedInput = usr.isBanned
                                     activePlanIdInput = usr.activePlanId
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray),

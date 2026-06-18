@@ -119,3 +119,17 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
 }
+
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+  doLast {
+    val sourceFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
+    val destFile = file("${rootDir}/MM_Ads_Watch.apk")
+    if (sourceFile.exists()) {
+      sourceFile.copyTo(destFile, overwrite = true)
+      println("Successfully copied APK to ${destFile.absolutePath}")
+    } else {
+      println("Source APK not found!")
+    }
+  }
+}
+

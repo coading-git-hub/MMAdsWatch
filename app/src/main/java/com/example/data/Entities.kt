@@ -22,7 +22,10 @@ data class UserEntity(
     val jazzcashCardNo: String = "",
     val jazzcashCardName: String = "",
     val sadapayCardNo: String = "",
-    val sadapayCardName: String = ""
+    val sadapayCardName: String = "",
+    val otpExpiryTime: Long = 0L,
+    val lastSpinTimestamp: Long = 0L,
+    val dailySpinsUsed: Int = 0
 )
 
 @Entity(tableName = "plans")
@@ -92,5 +95,8 @@ data class GlobalConfigEntity(
     val adminWhatsAppNumber: String = "03030009451",
     val customerSupportNumber: String = "03030009451",
     val apkFileUrl: String = "https://example.com/mmads.apk",
-    val announcementText: String = "🔥 Welcome to MM Ads! Double Earnings Bonus now active for Elite Tiers. Premium lifetime cashouts. 🔥"
+    val announcementText: String = "🔥 Welcome to MM Ads! Double Earnings Bonus now active for Elite Tiers. Premium lifetime cashouts. 🔥",
+    val instagramLink: String = "https://www.instagram.com/mm_ads_watch?igsh=MWJhMDV5Z3F4MGhkeQ==",
+    val facebookLink: String = "https://www.facebook.com/mmadswatching",
+    val tiktokLink: String = "https://www.tiktok.com/@mm_ads_watch"
 )
